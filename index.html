@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Renormalized Game Of Life</title>
+<style>
+:root{--bg:#f4f5fa;--fg:#161a26;--mut:#586078;--pan:#fff;--ln:#d6d9e8;--btn:#e9ebf5;--a:#0a8fb8;--b:#a87a00;--m:#b8208f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#07080d;--fg:#e6e9f2;--mut:#98a0b8;--pan:#12141d;--ln:#2a2f45;--btn:#222637;--a:#50dcff;--b:#ffc83c;--m:#ff46c8;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#07080d;--fg:#e6e9f2;--mut:#98a0b8;--pan:#12141d;--ln:#2a2f45;--btn:#222637;--a:#50dcff;--b:#ffc83c;--m:#ff46c8;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;align-items:center;padding:14px 12px 30px;gap:12px}
+h1{margin:0;font-size:22px}h2{font-size:16px;margin:14px 0 4px}
+.s{margin:0;color:var(--mut);font-size:13px;text-align:center;max-width:720px}
+.w{width:100%;max-width:980px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+figure{margin:0}figcaption{font-size:12px;color:var(--mut);text-align:center;margin-top:3px}
+canvas{width:100%;aspect-ratio:1;background:#05060a;border-radius:8px;image-rendering:pixelated;display:block}
+canvas.g{image-rendering:auto;aspect-ratio:auto}
+.panel{background:var(--pan);border:1px solid var(--ln);border-radius:10px;padding:12px;display:grid;gap:9px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{background:var(--btn);color:var(--fg);border:1px solid var(--ln);border-radius:8px;padding:6px 11px;font:inherit;font-size:14px;cursor:pointer}
+label.sl{display:grid;grid-template-columns:150px 1fr 52px;gap:8px;align-items:center;font-size:13px}
+label.sl b{font-weight:600}input[type=range]{width:100%}
+.note{font-size:12px;color:var(--mut);margin:-4px 0 2px}
+table{border-collapse:collapse;font-size:13px;width:100%}td,th{padding:3px 6px;text-align:right;border-bottom:1px solid var(--ln)}th:first-child,td:first-child{text-align:left}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.txt p,.txt li{font-size:14px;color:var(--fg)}.txt{display:block}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.hide{display:none!important}button.on{border-color:var(--a);font-weight:600}#cs{max-width:640px;margin:0 auto;cursor:crosshair;touch-action:none}
+</style></head><body>
+<h1>Renormalized Game Of Life</h1>
+<p class="s">Conway’s Life on a fine grid, its block-summary (a “renormalized” picture), and a simple stochastic rule that tries to predict that summary.</p>
+
+<div class="w grid" id="gd">
+ <figure><canvas id="cf"></canvas><figcaption><span class="sw" style="background:var(--a)"></span>Fine Life (click or drag to draw)</figcaption></figure>
+ <figure><canvas id="cc"></canvas><figcaption><span class="sw" style="background:var(--b)"></span>Coarse-grained Life (block summary)</figcaption></figure>
+ <figure><canvas id="ci"></canvas><figcaption id="cap"><span class="sw" style="background:var(--m)"></span>IR model</figcaption></figure>
+</div>
+<div class="w hide" id="vw"><canvas id="cs" width="640" height="640"></canvas><div class="note" id="vn" style="text-align:center;margin-top:4px"></div></div>
+
+<div class="w panel">
+ <div class="row"><button id="play">Pause</button><button id="step">Step</button><button id="rst">Restart</button><button id="syn">Sync model to summary</button><button id="rr">Reset measured rule</button></div>
+ <div class="row" style="font-size:13px">View <button id="v0" class="on">Side by side</button><button id="v1">Overlay</button><button id="v2">3D stack</button><label><input type="checkbox" id="bg" checked> show blocks</label></div>
+ <label class="sl"><b>System size</b><input id="sz" type="range" min="0" max="4" value="2"><span id="szv"></span></label>
+ <div class="note" id="szl"></div>
+ <label class="sl"><b>Speed</b><input id="spd" type="range" min="1" max="60" value="20"><span></span></label>
+ <label class="sl"><b>Initial density</b><input id="dn0" type="range" min="5" max="90" value="30"><span id="dn0v">30%</span></label>
+ <div class="row" style="font-size:13px">Block size <select id="bk"><option>2</option><option selected>4</option><option>8</option></select>
+  Model <select id="md"><option value="paper">Effective stochastic rule (paper fit)</option><option value="live">Effective rule, measured live</option><option value="life">Deterministic Life on coarse grid (null)</option></select></div>
+ <label class="sl"><b>Block threshold θ</b><input id="th" type="range" min="5" max="50" value="20"><span id="thv">20%</span></label>
+ <label class="sl"><b>Birth multiplier λ</b><input id="lm" type="range" min="0" max="150" value="100"><span id="lmv">100%</span></label>
+ <div class="note">The paper’s fitted rule is for 4×4 blocks and θ = 20%; for other settings choose “measured live”. λ scales birth probabilities (below 100% the model drifts toward an empty world).</div>
+ <label class="sl"><b>Coarse follows fine</b><input id="up" type="range" min="0" max="100" value="0"><span id="upv">0%</span></label>
+ <div class="note">0%: the model runs on its own, a pure forecast. 100%: the model is overwritten by the block summary every step, so it just copies it. In between, the summary gently corrects the model.</div>
+ <label class="sl"><b>Fine follows coarse</b><input id="dn" type="range" min="0" max="100" value="0"><span id="dnv">0%</span></label>
+ <div class="note">0%: fine Life runs undisturbed. 100%: fine cells are pushed toward the state of their block’s model cell (up to 4% per tick). This feeds the model back into the physics, so it changes what you are measuring.</div>
+</div>
+
+<div class="w two">
+ <div class="panel"><table id="mt"></table><canvas id="gr" class="g" width="640" height="150"></canvas></div>
+ <div class="panel"><b style="font-size:13px">Effective rule: probability a coarse cell is alive two ticks later</b><canvas id="rl" class="g" width="320" height="200"></canvas>
+  <div class="note"><span style="color:var(--m)">solid</span>: measured now (recent window) · dashed: paper fit · gray: Life’s own rule. Watch the measured curves drift as the soup settles into still lifes.</div></div>
+</div>
+
+<div class="w panel txt">
+<h2>What you’re looking at</h2>
+<p><b>Conway’s Game of Life</b> is a grid of cells that are alive or dead. Each tick, every cell looks at its eight neighbors: a dead cell with exactly three live neighbors is born, and a live cell with two or three survives. From this tiny rule come gliders, oscillators and, with patience, universal computation.</p>
+<p><b>Renormalization</b> asks what remains when you stop looking at fine detail. Here we group cells into blocks (4×4 by default) and call a block alive if enough of its cells are, the “block spin” idea from statistical physics. The middle panel is that blurred picture, updated every two ticks. If the blurred picture followed Life’s own rule it would be a smaller copy of the game. It doesn’t.</p>
+<p><b>The right panel</b> is a model that predicts the blurred picture from the blurred picture alone. Its rule was measured from Life: a coarse cell is born with a probability that rises smoothly with its live neighbors, and a live coarse cell usually survives even when it is isolated. Switch the model to “Deterministic Life on the coarse grid” to see how badly the naive guess does.</p>
+<p><b>Views.</b> “Overlay” and “3D stack” make the blocking visible: the bottom layer is fine Life, each block of cells is summarized by one cell in the layer above, and the top layer is the model that tries to reproduce that summary. Click a coarse cell to follow one block through the layers.</p>
+<h2>Preliminary findings from the accompanying study</h2>
+<ul>
+<li>The coarse-grained dynamics is graded and stochastic, not Life; a rule fit on 128×128 grids predicts coarse behavior on grids up to 4096×4096 far better than deterministic Life on the coarse grid.</li>
+<li>The model’s remaining error is independent of system size: about −9% in density and −24% in nearest-neighbor correlations, because it misses weak long-range density correlations. No sign of criticality was found.</li>
+<li>The rule ages: as the soup relaxes toward still lifes, isolated coarse cells survive more and births fall. A rule fixed early forecasts badly later.</li>
+<li>Under repeated coarse-graining, the dependence on neighbors weakens and then returns at the largest scale measured; there is no evidence of a simple fixed point.</li>
+</ul>
+<p style="color:var(--mut);font-size:13px">These results are preliminary: few runs at the largest sizes and one initial density. This demo runs up to 1024×1024 in your browser (the study went to 4096×4096), and the largest size may be slow. The two feedback sliders are an optional extension, not part of the main result.</p>
+</div>
+<script>
+const $=id=>document.getElementById(id),SZ=[64,128,256,512,1024],TAU=2,EPS=.04;
+const PB=[.002,.013,.058,.128,.198,.29],PS=[.961,.85,.763,.731,.722,.719];
+const CV={f:$('cf'),c:$('cc'),i:$('ci')},CL={f:0xFFFFDC50,c:0xFF3CC8FF,i:0xFFC846FF},RGB=['#50dcff','#ffc83c','#ff46c8'];
+let N,Bk,n,fine,fnx,co,cp,ir,irp,tick=0,acc=0,playing=true,H,IM={},tot=new Float64Array(12),one=new Float64Array(12);
+function nb(a,m,x,y){const u=((y+m-1)%m)*m,c=y*m,d=((y+1)%m)*m,l=(x+m-1)%m,r=(x+1)%m;return a[u+l]+a[u+x]+a[u+r]+a[c+l]+a[c+r]+a[d+l]+a[d+x]+a[d+r]}
+function life(a,o,m){for(let y=0;y<m;y++){const u=((y+m-1)%m)*m,c=y*m,d=((y+1)%m)*m;for(let x=0;x<m;x++){const l=(x+m-1)%m,r=(x+1)%m,s=a[u+l]+a[u+x]+a[u+r]+a[c+l]+a[c+r]+a[d+l]+a[d+x]+a[d+r];o[c+x]=(s==3||(s==2&&a[c+x]))?1:0}}}
+function coarsen(){const B2=Bk*Bk,th=$('th').value/100;for(let by=0;by<n;by++)for(let bx=0;bx<n;bx++){let s=0;for(let j=0;j<Bk;j++){const r=(by*Bk+j)*N+bx*Bk;for(let i=0;i<Bk;i++)s+=fine[r+i]}co[by*n+bx]=s/B2>=th?1:0}}
+function init(){N=SZ[+$('sz').value];Bk=+$('bk').value;n=N/Bk;const dn=$('dn0').value/100;
+ fine=new Uint8Array(N*N);fnx=new Uint8Array(N*N);for(let i=0;i<N*N;i++)fine[i]=Math.random()<dn?1:0;
+ co=new Uint8Array(n*n);cp=new Uint8Array(n*n);ir=new Uint8Array(n*n);irp=new Uint8Array(n*n);coarsen();ir.set(co);cp.set(co);irp.set(co);
+ tick=0;tot.fill(0);one.fill(0);H={rc:[],ri:[],ac:[],ai:[]};
+ for(const k in CV){const m=k=='f'?N:n;CV[k].width=CV[k].height=m;IM[k]=new ImageData(m,m);IM[k].u=new Uint32Array(IM[k].data.buffer)}
+ $('szv').textContent=N;$('szl').textContent='fine '+N+'×'+N+' → coarse '+n+'×'+n+(N>=1024?' (large: may run slowly)':'')}
+function fineTick(){life(fine,fnx,N);[fine,fnx]=[fnx,fine];const d=$('dn').value/100;
+ if(d>0){const r=EPS*d;for(let y=0;y<N;y++){const py=((y/Bk)|0)*n;for(let x=0;x<N;x++){const p=ir[py+((x/Bk)|0)],i=y*N+x;if(fine[i]!=p&&Math.random()<r)fine[i]=p}}}tick++}
+function mets(a,p){let s=0,ch=0,pr=0,iso=0;for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x,v=a[i];if(v){s++;if(nb(a,n,x,y)==0)iso++;pr+=a[y*n+(x+1)%n]+a[((y+1)%n)*n+x]}if(v!=p[i])ch++}const m=n*n,r=s/m;return[r,ch/m,pr/(2*m)-r*r,s?iso/s:0]}
+function coarseStep(){cp.set(co);coarsen();
+ for(let i=0;i<12;i++){tot[i]*=.97;one[i]*=.97}
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x;if(cp[i]!==undefined){const k=cp[i]*6+Math.min(5,nb(cp,n,x,y));tot[k]++;one[k]+=co[i]}}
+ irp.set(ir);const md=$('md').value,lam=$('lm').value/100,live=md=='live';
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x,r=nb(irp,n,x,y),k=Math.min(5,r),a=irp[i];let v;
+  if(md=='life')v=(r==3||(a&&r==2))?1:0;
+  else{const pb=live&&tot[k]>20?one[k]/tot[k]:PB[k],ps=live&&tot[6+k]>20?one[6+k]/tot[6+k]:PS[k];v=Math.random()<(a?ps:Math.min(1,lam*pb))?1:0}
+  ir[i]=v}
+ const u=$('up').value/100;if(u>0)for(let i=0;i<ir.length;i++)if(Math.random()<u)ir[i]=co[i];
+ const mc=mets(co,cp),mi=mets(ir,irp);H.rc.push(mc[0]);H.ri.push(mi[0]);H.ac.push(mc[1]);H.ai.push(mi[1]);for(const k in H)if(H[k].length>300)H[k].shift();
+ const f=(v,d)=>v.toFixed(d),nm=$('md').selectedOptions[0].text.split(' (')[0];
+ $('mt').innerHTML='<tr><th></th><th>density ρ</th><th>activity A</th><th>neighbor corr.</th><th>isolated frac.</th></tr><tr><td>Coarse-grained Life</td><td>'+f(mc[0],3)+'</td><td>'+f(mc[1],3)+'</td><td>'+f(mc[2],4)+'</td><td>'+f(mc[3],3)+'</td></tr><tr><td>'+nm+'</td><td>'+f(mi[0],3)+'</td><td>'+f(mi[1],3)+'</td><td>'+f(mi[2],4)+'</td><td>'+f(mi[3],3)+'</td></tr><tr><td>Model error</td>'+mc.map((v,j)=>'<td>'+(v>1e-9?((mi[j]-v)/v*100).toFixed(0)+'%':'–')+'</td>').join('')+'</tr>';
+ plots();rule()}
+const W=640,CS=$('cs');let view=0,yaw=.6,sx=0,sy=0,drag=null;
+function layers(){const src={f:fine,c:co,i:ir};for(const k in CV){const u=IM[k].u,a=src[k],v=CL[k];for(let i=0;i<a.length;i++)u[i]=a[i]?v:0;CV[k].getContext('2d').putImageData(IM[k],0,0)}}
+function box(c,x,y,w,h){c.strokeStyle='#fff';c.lineWidth=Math.max(1,w/8);c.strokeRect(x,y,w,h)}
+function draw(){layers();if(sx>=n)sx=0;if(sy>=n)sy=0;const sg=$('bg').checked;
+ if(view==0){if(sg){box(CV.f.getContext('2d'),sx*Bk,sy*Bk,Bk,Bk);box(CV.c.getContext('2d'),sx,sy,1,1);box(CV.i.getContext('2d'),sx,sy,1,1)}return}
+ const c=CS.getContext('2d');c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.fillStyle='#05060a';c.fillRect(0,0,W,W);c.imageSmoothingEnabled=false;
+ if(view==1){c.globalCompositeOperation='lighter';[1,.5,.4].forEach((a,i)=>{c.globalAlpha=a;c.drawImage(CV['fci'[i]],0,0,W,W)});c.globalAlpha=1;c.globalCompositeOperation='source-over';
+  if(sg){if(W/n>=5){c.strokeStyle='rgba(150,160,200,.25)';c.lineWidth=1;c.beginPath();for(let k=0;k<=n;k++){c.moveTo(k*W/n,0);c.lineTo(k*W/n,W);c.moveTo(0,k*W/n);c.lineTo(W,k*W/n)}c.stroke()}c.strokeStyle='#fff';c.lineWidth=2;c.strokeRect(sx*W/n,sy*W/n,W/n,W/n)}return}
+ const S=W*.66,cs=Math.cos(yaw),sn=Math.sin(yaw),Z=l=>(l-1)*W*.2,P=(u,v,z)=>[W/2+S*((u-.5)*cs-(v-.5)*sn),W*.5+S*.5*((u-.5)*sn+(v-.5)*cs)-z];
+ [['f',N],['c',n],['i',n]].forEach(([k,m],l)=>{const o=P(0,0,Z(l)),px=P(1,0,Z(l)),py=P(0,1,Z(l));c.setTransform((px[0]-o[0])/m,(px[1]-o[1])/m,(py[0]-o[0])/m,(py[1]-o[1])/m,o[0],o[1]);
+  c.fillStyle='rgba(14,18,30,.8)';c.fillRect(0,0,m,m);c.drawImage(CV[k],0,0);c.strokeStyle=RGB[l];c.lineWidth=m*.012;c.strokeRect(0,0,m,m);
+  if(sg){const q=l?1:Bk;c.strokeStyle='#fff';c.lineWidth=m*.01;c.strokeRect(sx*q,sy*q,q,q)}});
+ c.setTransform(1,0,0,1,0,0);
+ if(sg){c.strokeStyle='rgba(255,255,255,.6)';c.lineWidth=1;[[0,0],[1,0],[0,1],[1,1]].forEach(([a,b])=>{const u=(sx+a)/n,v=(sy+b)/n,p0=P(u,v,Z(0)),p2=P(u,v,Z(2));c.beginPath();c.moveTo(p0[0],p0[1]);c.lineTo(p2[0],p2[1]);c.stroke()})}}
+function setView(v){view=v;['v0','v1','v2'].forEach((id,i)=>$(id).classList.toggle('on',i==v));$('gd').classList.toggle('hide',v!=0);$('vw').classList.toggle('hide',v==0);
+ $('vn').textContent=['','Overlay: fine cells (cyan), block summary (gold) and model (magenta) drawn on top of each other. Grid lines mark the blocks; click a cell to follow one block.','3D stack: fine Life at the bottom, its block summary in the middle, the model on top. The white column links one coarse cell to the block of fine cells it summarizes. Drag to rotate, click to pick a block.'][v]}
+CV.c.onclick=CV.i.onclick=e=>{const r=e.target.getBoundingClientRect();sx=Math.min(n-1,((e.clientX-r.left)/r.width*n)|0);sy=Math.min(n-1,((e.clientY-r.top)/r.height*n)|0)};
+CS.onpointerdown=e=>{CS.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,m:0}};
+CS.onpointermove=e=>{if(!drag)return;if(view==2)yaw+=(e.clientX-drag.x)*.01;drag.m+=Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y);drag.x=e.clientX;drag.y=e.clientY};
+CS.onpointerup=e=>{if(drag&&drag.m<4){const r=CS.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,py=(e.clientY-r.top)/r.height*W;let u,v;
+ if(view==1){u=px/W;v=py/W}else{const cs=Math.cos(yaw),sn=Math.sin(yaw),X=(px-W/2)/(W*.66),Y=(py-W*.5)/(W*.33);u=.5+X*cs+Y*sn;v=.5-X*sn+Y*cs}
+ if(u>=0&&u<1&&v>=0&&v<1){sx=(u*n)|0;sy=(v*n)|0}}drag=null};
+CS.onpointercancel=()=>{drag=null};
+function plots(){const c=$('gr').getContext('2d');c.fillStyle='#05060a';c.fillRect(0,0,640,150);
+ [['density ρ',H.rc,H.ri,10],['activity A',H.ac,H.ai,330]].forEach(([t,a,b,x0])=>{let mx=.01;a.concat(b).forEach(v=>{if(v>mx)mx=v});c.fillStyle='#98a0b8';c.font='11px system-ui';c.fillText(t+' · max '+mx.toFixed(3),x0,13);
+  [[a,'#ffc83c'],[b,'#ff46c8']].forEach(([s,col])=>{c.strokeStyle=col;c.lineWidth=1.5;c.beginPath();s.forEach((v,i)=>{const x=x0+(i+300-s.length)/299*300,y=142-v/mx*115;i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke()})})}
+function rule(){const c=$('rl').getContext('2d'),X=k=>34+k*54,Y=p=>178-p*150;c.fillStyle='#05060a';c.fillRect(0,0,320,200);c.strokeStyle='#2a2f45';c.fillStyle='#98a0b8';c.font='10px system-ui';
+ for(let k=0;k<6;k++){c.fillText(k==5?'5+':k,X(k)-3,194)}for(const p of[0,.5,1]){c.beginPath();c.moveTo(30,Y(p));c.lineTo(310,Y(p));c.stroke();c.fillText(p,6,Y(p)+3)}
+ const line=(arr,col,w,dash)=>{c.strokeStyle=col;c.lineWidth=w;c.setLineDash(dash);c.beginPath();let st=false;arr.forEach((p,k)=>{if(p==null)return;st?c.lineTo(X(k),Y(p)):c.moveTo(X(k),Y(p));st=true});c.stroke();c.setLineDash([])};
+ line([0,0,0,1,0,0],'#6b7390',1,[]);line([0,0,1,1,0,0],'#6b7390',1,[]);line(PB,'#4aa3ff',1.2,[4,3]);line(PS,'#ff6b6b',1.2,[4,3]);
+ line([...Array(6).keys()].map(k=>tot[k]>20?one[k]/tot[k]:null),'#4aa3ff',2,[]);line([...Array(6).keys()].map(k=>tot[6+k]>20?one[6+k]/tot[6+k]:null),'#ff6b6b',2,[]);
+ c.fillStyle='#4aa3ff';c.fillText('births (dead cell)',40,14);c.fillStyle='#ff6b6b';c.fillText('survival (live cell)',150,14);c.fillStyle='#98a0b8';c.fillText('live neighbors n',120,199)}
+let last=performance.now();
+function loop(t){const dt=t-last;last=t;if(playing){acc+=dt;const iv=1000/$('spd').value;let k=0;while(acc>=iv&&k<4){fineTick();if(tick%TAU==0)coarseStep();acc-=iv;k++}if(k==4)acc=0}if(view==2&&!drag)yaw+=.004;draw();requestAnimationFrame(loop)}
+let pv=null;const cf=CV.f;
+function pc(e){const r=cf.getBoundingClientRect(),X=((e.clientX-r.left)/r.width*N)|0,Y=((e.clientY-r.top)/r.height*N)|0,R=Math.max(1,(N/80)|0);for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++)if(i*i+j*j<=R*R)fine[((Y+j+N)%N)*N+(X+i+N)%N]=pv}
+cf.onpointerdown=e=>{cf.setPointerCapture(e.pointerId);pv=e.shiftKey?0:1;pc(e)};cf.onpointermove=e=>{if(pv!==null)pc(e)};cf.onpointerup=cf.onpointercancel=()=>{pv=null};
+$('play').onclick=e=>{playing=!playing;e.target.textContent=playing?'Pause':'Play'};
+$('step').onclick=()=>{fineTick();if(tick%TAU==0)coarseStep()};$('rst').onclick=init;$('syn').onclick=()=>ir.set(co);$('rr').onclick=()=>{tot.fill(0);one.fill(0)};
+['sz','bk','dn0'].forEach(id=>$(id).oninput=init);$('th').oninput=()=>{coarsen();tot.fill(0);one.fill(0)};
+[['dn0','dn0v'],['th','thv'],['lm','lmv'],['up','upv'],['dn','dnv']].forEach(([a,b])=>{const f=()=>$(b).textContent=$(a).value+'%';$(a).addEventListener('input',f);f()});
+$('md').onchange=()=>{$('cap').lastChild.textContent=$('md').selectedOptions[0].text.split(' (')[0]};
+['v0','v1','v2'].forEach((id,i)=>$(id).onclick=()=>setView(i));
+init();$('cap').lastChild.textContent='Effective stochastic rule';requestAnimationFrame(loop);
+</script></body></html>
